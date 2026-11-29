@@ -5,9 +5,9 @@ declare(strict_types=1);
 ////	admin_settings_controller
 // Renders the admin Settings page: a read-only view of the effective settings
 // (with secrets masked) plus, when config/ is writable, forms to change the
-// admin password, enable/disable two-factor auth, and toggle the open_tracker /
-// public_index / full_scrape / db_reset flags. Verifies the CSRF token on the
-// state-changing POSTs (process=password / settings / totp_enable / totp_disable)
+// admin password, enable/disable two-factor auth, toggle the open_tracker /
+// public_index / full_scrape / db_reset flags, and edit register_ips. Verifies
+// the CSRF token on the state-changing POSTs (process=password / settings / totp_enable / totp_disable)
 // and refuses edits when the config directory is not writable. Dispatched by
 // admin_panel_controller() for page=settings. $config_path is injectable for
 // tests; it defaults to the real phoenix.custom.php.
@@ -49,11 +49,17 @@ function admin_settings_controller(array $settings, ?string $config_path = null)
         $message = admin_password_action($config_path);
     } elseif ($process === 'settings') {
         require_once __DIR__.'/admin.settings.save.php';
-        $message = admin_settings_save_action($config_path);
+        [$message, $saved] = admin_settings_save_action($config_path);
         // The in-memory $settings is otherwise stale until the next request;
-        // reflect the submitted flags so the checkboxes match what was saved.
-        foreach (['open_tracker', 'public_index', 'full_scrape', 'stats_enabled', 'stats_geo', 'db_reset'] as $flag) {
-            $settings[$flag] = isset($_POST[$flag]);
+        // reflect what was saved so the form matches it.
+        if ($saved !== null) {
+            $settings['open_tracker'] = $saved['open_tracker'];
+            $settings['public_index'] = $saved['public_index'];
+            $settings['full_scrape'] = $saved['full_scrape'];
+            $settings['stats_enabled'] = $saved['stats_enabled'];
+            $settings['stats_geo'] = $saved['stats_geo'];
+            $settings['db_reset'] = $saved['db_reset'];
+            $settings['register_ips'] = $saved['register_ips'] ?? $settings['register_ips'];
         }
     } elseif ($process === 'totp_enable') {
         require_once __DIR__.'/admin.totp.enable.php';

@@ -28,11 +28,16 @@ function announce_controller(mysqli $connection, array $settings, int $time): st
     // Torrent allowed? Closed-tracker check (BEP 27 private torrents): reject
     // announces for any info_hash not registered on this tracker. One indexed
     // lookup for the one hash being announced, rather than a scan of every
-    // hash the tracker knows.
+    // hash the tracker knows. With register_ips set, the decision waits until
+    // the request has validated, below.
+    $unregistered = false;
     if (! $settings['open_tracker']) {
         require_once __DIR__.'/../model/torrents.filter.allowed.php';
         if (torrents_filter_allowed($connection, $settings, [$peer['info_hash']]) === []) {
-            tracker_error('Torrent is not allowed.', 'never');
+            if ($settings['register_ips'] === []) {
+                tracker_error('Torrent is not allowed.', 'never');
+            }
+            $unregistered = true;
         }
     }
 
@@ -123,6 +128,17 @@ function announce_controller(mysqli $connection, array $settings, int $time): st
     // server-fault message (and, with report_errors on, spurious monitor noise).
     if (! $has_v4 && ! $has_v6) {
         tracker_error('Missing port.', 'never');
+    }
+
+    ////	Register by Trusted IP
+    // After validation, so a malformed announce leaves no row behind.
+    if ($unregistered) {
+        require_once __DIR__.'/../functions/peer.can.register.php';
+        if (! peer_can_register($settings, $_SERVER)) {
+            tracker_error('Torrent is not allowed.', 'never');
+        }
+        require_once __DIR__.'/../model/torrent.register.php';
+        torrent_register($connection, $settings, $peer['info_hash']);
     }
 
     ////	Parse Optional Parameters

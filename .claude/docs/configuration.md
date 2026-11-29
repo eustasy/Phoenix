@@ -38,6 +38,11 @@ Full list with comments is in `config/phoenix.default.php`. Highlights:
 - `open_tracker` — **tracks anything announced to it, by anyone**, and open
   trackers are routinely found and abused. Off = closed/private tracker
   (BEP 27); only registered `info_hash`es may announce/scrape.
+- `register_ips` — IPs/CIDRs whose announces register an unknown `info_hash`
+  on a closed tracker (any event; unlisted, ownerless row via
+  `torrent_register()`). Matched against the connection address only —
+  `peer_can_register()` calls `peer_address_candidates()` with an empty `$get`
+  so `allow_client_ip` params can't claim it. Ignored when `open_tracker` is on.
 - `announce_rec_interval` / `announce_min_interval` — client request cadence.
 - `default_peers` / `max_peers` — peer-list sizing.
 - `default_compact`, `announce_external_ip` (BEP 24).
