@@ -1,5 +1,9 @@
 # Phoenix Changelog
 
+## Unreleased
+
+- FEATURE: **Register torrents from trusted addresses** ([#96](https://github.com/eustasy/phoenix/issues/96)). On a closed tracker, `register_ips` lists IPs and CIDR ranges whose announces register an unknown torrent, so your own seedboxes can add torrents while everyone else can only join registered ones. Registered torrents are unlisted, and only the admin can manage them. Set it in the config or on the admin panel's Settings page. See [CONFIGURATION.md](CONFIGURATION.md#registering-torrents-from-trusted-addresses).
+
 ## v5.1 - 31/10/2026 - Boulevard
 
 Minor update introducing customizable branding for the public pages, and an admin panel that can be hosted under alternative paths and filenames.

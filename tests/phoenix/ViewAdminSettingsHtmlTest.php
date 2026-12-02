@@ -24,6 +24,7 @@ class ViewAdminSettingsHtmlTest extends TestCase
             'admin_password' => 'bcrypthashvalue',
             'api_keys' => ['*' => 'topsecretkey', 'alice' => 'alicekey'],
             'open_tracker' => true,
+            'register_ips' => [],
             'public_index' => false,
             'full_scrape' => false,
             'db_reset' => false,
@@ -99,6 +100,14 @@ class ViewAdminSettingsHtmlTest extends TestCase
             $html,
         );
         $this->assertStringContainsString('as the public index does for browsers', $html);
+    }
+
+    public function testRendersRegisterIpsOnePerLine(): void
+    {
+        $html = view_admin_settings_html($this->settings(['register_ips' => ['198.51.100.7', '2001:db8::/32']]), true, false, 'tok');
+
+        $this->assertStringContainsString('name="register_ips"', $html);
+        $this->assertStringContainsString("198.51.100.7\n2001:db8::/32</textarea>", $html);
     }
 
     public function testRendersTwoFactorEnableFormWhenDisabledAndAvailable(): void

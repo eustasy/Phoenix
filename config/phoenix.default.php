@@ -30,6 +30,10 @@ $settings['db_persist'] = true;
 /* routinely found and used to carry swarms you know nothing about. Off = */
 /* closed/private tracker (BEP 27): only registered info_hashes may announce. */
 $settings['open_tracker'] = false;
+/* IPs or CIDR ranges whose announces register unknown info_hashes on a */
+/* closed tracker. Any announce registers, including a download. Matched */
+/* against the connection address, not ?ip=. Ignored when open_tracker is on. */
+$settings['register_ips'] = [];
 /* how often client will send requests */
 $settings['announce_rec_interval'] = 1800; // 30 minutes
 /* how often client can force requests */

@@ -11,6 +11,7 @@ Configuration should take place in `config/phoenix.custom.php`, NOT `config/phoe
 - [Cron (automating maintenance)](#cron-automating-maintenance)
 - [Stat-Tracking](#stat-tracking)
   - [Geo enrichment](#geo-enrichment)
+- [Registering torrents from trusted addresses](#registering-torrents-from-trusted-addresses)
 - [Reverse proxies & client IP address](#reverse-proxies--client-ip-address)
 - [Public page branding](#public-page-branding)
 - [Error reporting (optional)](#error-reporting-optional)
@@ -172,6 +173,24 @@ With a GeoLite2 database, events are tagged with a coarse country/continent, and
 3. Enable it with `$settings['stats_geo'] = true;`, or tick it in the installer / admin Settings — the toggle is greyed out there until both the library and a database are present.
 
 The "active peers by country" map works as soon as geo is configured; "completed downloads by country" fills in from the events ledger as completions are logged, so it also needs `stats_enabled`. Geo degrades gracefully: with the library or database missing or unreadable, events are still logged (just with empty location codes) and the Geography page shows a "not configured" state.
+
+## Registering torrents from trusted addresses
+
+A closed tracker (`open_tracker` off) only accepts announces for torrents you've registered through the admin panel or the API. `$settings['register_ips']` opens one gap: an announce for an unknown torrent from one of these addresses registers it, and from then on anyone can join it. Everyone else still gets `Torrent is not allowed.` for torrents that aren't registered.
+
+```php
+$settings['register_ips'] = [
+    '198.51.100.7',     // a seedbox
+    '203.0.113.0/28',   // the office
+    '2001:db8:42::/48',
+];
+```
+
+- Entries are IPv4 or IPv6 addresses, or CIDR ranges. You can also edit the list on the admin panel's Settings page, one entry per line. The page refuses to save a list with a malformed entry.
+- **Any announce registers**, not just seeding. A listed machine that downloads a torrent through this tracker registers that torrent too.
+- The address checked is the connection's: `REMOTE_ADDR`, or the forwarded address when the request comes through one of your `trusted_proxies` (see [below](#reverse-proxies--client-ip-address)). A client-declared `?ip=` isn't checked, even with `allow_client_ip` on. Behind a proxy, list your machines' own addresses, not the proxy's.
+- Registered torrents get no name, size or owner, and are unlisted. Only the admin can manage them, and they stay off the public index until you list them. They aren't removed automatically.
+- The list is ignored while `open_tracker` is on, because an open tracker tracks every torrent without registering it.
 
 ## Reverse proxies & client IP address
 

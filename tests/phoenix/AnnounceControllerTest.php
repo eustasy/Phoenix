@@ -15,6 +15,8 @@ class AnnounceControllerTest extends PhoenixTestCase
     private const HASH = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
     private const PEER_ID_A = '1111111111111111111111111111111111111111';
     private const PEER_ID_B = '2222222222222222222222222222222222222222';
+    // Never inserted by the fixture: an unregistered hash for register_ips.
+    private const UNREGISTERED = 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
 
     private int $errorReporting;
 
@@ -46,18 +48,13 @@ class AnnounceControllerTest extends PhoenixTestCase
         error_reporting($this->errorReporting);
         $_GET = $this->getBackup;
         $_SERVER = $this->serverBackup;
-        mysqli_query(
-            self::$connection,
-            'DELETE FROM `'.self::$settings['db_prefix'].'torrents` WHERE `info_hash` = \''.self::HASH.'\';',
-        );
-        mysqli_query(
-            self::$connection,
-            'DELETE FROM `'.self::$settings['db_prefix'].'peers` WHERE `info_hash` = \''.self::HASH.'\';',
-        );
-        mysqli_query(
-            self::$connection,
-            'DELETE FROM `'.self::$settings['db_prefix'].'events` WHERE `info_hash` = \''.self::HASH.'\';',
-        );
+        foreach (['torrents', 'peers', 'events'] as $table) {
+            mysqli_query(
+                self::$connection,
+                'DELETE FROM `'.self::$settings['db_prefix'].$table.'` '.
+                'WHERE `info_hash` IN (\''.self::HASH.'\', \''.self::UNREGISTERED.'\');',
+            );
+        }
         parent::tearDown();
     }
 
@@ -114,6 +111,17 @@ class AnnounceControllerTest extends PhoenixTestCase
         $row = mysqli_fetch_assoc($result);
 
         return $row ?: null;
+    }
+
+    private function torrentExists(string $infoHash): bool
+    {
+        $result = mysqli_query(
+            self::$connection,
+            'SELECT 1 FROM `'.self::$settings['db_prefix'].'torrents` '.
+            'WHERE `info_hash` = \''.$infoHash.'\';',
+        );
+
+        return $result && mysqli_num_rows($result) === 1;
     }
 
     private function fetchTorrentDownloads(): int
@@ -327,6 +335,58 @@ class AnnounceControllerTest extends PhoenixTestCase
         $this->assertStringStartsWith('d', $body);
     }
 
+    ////	Registration by trusted IP (in-process)
+
+    public function testListedIpRegistersUnknownHash(): void
+    {
+        // Closed tracker, unregistered hash, REMOTE_ADDR (192.0.2.1) listed:
+        // the hash is registered and the announce proceeds like any other.
+        $settings = $this->settingsForTest();
+        $settings['open_tracker'] = false;
+        $settings['register_ips'] = ['192.0.2.0/24'];
+
+        $this->makeRequest(['info_hash' => self::UNREGISTERED, 'left' => '1024']);
+        $body = \announce_controller(self::$connection, $settings, self::$time);
+
+        $this->assertStringStartsWith('d', $body);
+        $this->assertTrue($this->torrentExists(self::UNREGISTERED));
+        $result = mysqli_query(
+            self::$connection,
+            'SELECT `user`, `listed` FROM `'.self::$settings['db_prefix'].'torrents` '.
+            'WHERE `info_hash` = \''.self::UNREGISTERED.'\';',
+        );
+        $row = mysqli_fetch_assoc($result);
+        $this->assertNull($row['user']);
+        $this->assertSame('0', $row['listed']);
+    }
+
+    public function testListedIpAnnouncingRegisteredHashProceeds(): void
+    {
+        $settings = $this->settingsForTest();
+        $settings['open_tracker'] = false;
+        $settings['register_ips'] = ['192.0.2.0/24'];
+
+        $this->makeRequest();
+        $body = \announce_controller(self::$connection, $settings, self::$time);
+
+        $this->assertStringStartsWith('d', $body);
+        $this->assertNotNull($this->fetchPeer(self::PEER_ID_A));
+    }
+
+    public function testOpenTrackerIgnoresRegisterIps(): void
+    {
+        // Open mode tracks without registry rows; register_ips mustn't add one.
+        $settings = $this->settingsForTest();
+        $settings['open_tracker'] = true;
+        $settings['register_ips'] = ['192.0.2.0/24'];
+
+        $this->makeRequest(['info_hash' => self::UNREGISTERED]);
+        $body = \announce_controller(self::$connection, $settings, self::$time);
+
+        $this->assertStringStartsWith('d', $body);
+        $this->assertFalse($this->torrentExists(self::UNREGISTERED));
+    }
+
     ////	Probabilistic cleanup
 
     public function testCleanWithRequests100AlwaysCleans(): void
@@ -396,13 +456,14 @@ class AnnounceControllerTest extends PhoenixTestCase
     private function runControllerSubprocess(
         array $get,
         array $settingsOverrides = [],
+        string $remoteAddr = '192.0.2.1',
     ): array {
         $bootstrap = __DIR__.'/../bootstrap.php';
         $script = '<?php '.
             'require '.var_export($bootstrap, true).'; '.
             '$_GET    = '.var_export($get, true).'; '.
             '$_SERVER["QUERY_STRING"] = '.var_export(http_build_query($get), true).'; '.
-            '$_SERVER["REMOTE_ADDR"]  = "192.0.2.1"; '.
+            '$_SERVER["REMOTE_ADDR"]  = '.var_export($remoteAddr, true).'; '.
             '$settings = array_merge($GLOBALS["phoenix_settings"], '.var_export($settingsOverrides, true).'); '.
             'require '.var_export(self::CONTROLLER_PATH, true).'; '.
             'echo announce_controller($GLOBALS["phoenix_connection"], $settings, $GLOBALS["phoenix_time"]);';
@@ -520,4 +581,43 @@ class AnnounceControllerTest extends PhoenixTestCase
         $this->assertStringContainsString('Torrent is not allowed', $result['stdout']);
     }
 
+    public function testUnlistedIpCannotRegister(): void
+    {
+        // register_ips set, but REMOTE_ADDR (192.0.2.1) isn't in it → the
+        // closed-tracker rejection, and no row is written.
+        $result = $this->runControllerSubprocess(
+            [
+                'info_hash' => self::UNREGISTERED,
+                'peer_id' => self::PEER_ID_A,
+                'port' => '6881',
+            ],
+            ['open_tracker' => false, 'register_ips' => ['198.51.100.0/24']],
+        );
+        $this->assertSame(2, $result['exit']);
+        $this->assertStringContainsString('Torrent is not allowed', $result['stdout']);
+        $this->assertFalse($this->torrentExists(self::UNREGISTERED));
+    }
+
+    public function testClientDeclaredIpCannotRegister(): void
+    {
+        // With allow_client_ip on, ?ipv6= naming a listed address must not
+        // count: only the connection address is checked.
+        $result = $this->runControllerSubprocess(
+            [
+                'info_hash' => self::UNREGISTERED,
+                'peer_id' => self::PEER_ID_A,
+                'port' => '6881',
+                'ip' => '198.51.100.7',
+                'ipv6' => '2001:db8::1',
+            ],
+            [
+                'open_tracker' => false,
+                'allow_client_ip' => true,
+                'register_ips' => ['198.51.100.0/24', '2001:db8::/32'],
+            ],
+        );
+        $this->assertSame(2, $result['exit']);
+        $this->assertStringContainsString('Torrent is not allowed', $result['stdout']);
+        $this->assertFalse($this->torrentExists(self::UNREGISTERED));
+    }
 }

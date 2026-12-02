@@ -7,10 +7,10 @@ declare(strict_types=1);
 // (with db_pass, admin_password, admin_totp_secret, and api_keys values masked
 // — never leak secrets into the panel), plus, when config/ is writable, a
 // password-change form, a two-factor enable/disable form (when the verification
-// library is present), and the flag toggles. When not writable, the forms are
-// replaced by a note. Wrapped in the shared admin layout (narrow). Returns HTML
-// string. $totp_secret/$totp_qr/$totp_url carry the enrolment QR for the enable
-// form and are unused once a secret is enrolled.
+// library is present), and the flag toggles with the register_ips list. When
+// not writable, the forms are replaced by a note. Wrapped in the shared admin
+// layout (narrow). Returns HTML string. $totp_secret/$totp_qr/$totp_url carry
+// the enrolment QR for the enable form and are unused once a secret is enrolled.
 
 /**
  * @param PhoenixSettings $settings
@@ -135,19 +135,25 @@ function view_admin_settings_html(array $settings, bool $writable, string|false 
         ? ' <span class="dim">&mdash; tag events &amp; map peers by country (coarse; the event stores the country, not the address)</span>'
         : ' <span class="dim">&mdash; needs the maxmind-db reader and a GeoLite2 database</span>';
 
+    $register_ips = htmlspecialchars(implode("\n", $settings['register_ips']), ENT_QUOTES, 'UTF-8');
+    $register_ips_field = '<div class="ph-field"><label for="register_ips">register_ips <span class="dim">&mdash; IPs or CIDR ranges allowed to register new torrents on a closed tracker, one per line</span></label>'.
+        '<textarea id="register_ips" name="register_ips" class="code" rows="3" aria-describedby="register_ips-hint">'.$register_ips.'</textarea>'.
+        '<div class="ph-hint" id="register_ips-hint">Any announce from these addresses registers an unknown torrent, unlisted &mdash; including ones they only download. Ignored while open_tracker is on.</div></div>';
+
     $body .= '<div class="ph-section-head"><h3>Flags</h3></div>
 		<div class="ph-form-card">
 			<form class="mysql" method="POST">
 				<input type="hidden" name="process" value="settings">'.$csrf_field.'
 				<div class="flex flex-col gap-4">'.
                     $switch($settings, 'open_tracker', 'open_tracker', $open_tracker_note).
+                    $register_ips_field.
                     $switch($settings, 'public_index', 'public_index', ' <span class="dim">&mdash; expose the public torrent listing</span>').
                     $switch($settings, 'full_scrape', 'full_scrape', $full_scrape_note).
                     $switch($settings, 'stats_enabled', 'stats_enabled', ' <span class="dim">&mdash; log torrent events to the events ledger</span>').
                     $switch($settings, 'stats_geo', 'stats_geo', $geo_note, ! $geo_available).
                     $switch($settings, 'db_reset', 'db_reset', ' <span class="dim">&mdash; permit setup/reset from DB Utilities</span>').
                 '</div>
-				<div class="ph-form-actions"><button type="submit" name="submit" class="btn btn-primary"><span class="ph-ico" data-lucide="save"></span>Save Flags</button></div>
+				<div class="ph-form-actions"><button type="submit" name="submit" class="btn btn-primary"><span class="ph-ico" data-lucide="save"></span>Save Settings</button></div>
 			</form>
 		</div>';
 

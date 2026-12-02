@@ -54,6 +54,7 @@ class AdminSettingsControllerTest extends TestCase
             'db_pass' => 'x',
             'api_keys' => [],
             'open_tracker' => true,
+            'register_ips' => [],
             'public_index' => false,
             'full_scrape' => false,
             'db_reset' => false,
@@ -123,6 +124,58 @@ class AdminSettingsControllerTest extends TestCase
         $this->assertFalse($stored['db_reset']);
         // Preserved.
         $this->assertSame('filepass', $stored['db_pass']);
+    }
+
+    public function testSavesRegisterIps(): void
+    {
+        $_SESSION['phoenix_csrf'] = 'tok';
+        // One per line; blank lines and surrounding whitespace are dropped.
+        $_POST = [
+            'process' => 'settings',
+            'register_ips' => "198.51.100.7\r\n\r\n  203.0.113.0/24 \n2001:db8::/32\n",
+            'csrf' => 'tok',
+        ];
+
+        $html = \admin_settings_controller($this->settings(), $this->path);
+
+        $this->assertStringContainsString('Settings saved', $html);
+        $stored = $this->readBack();
+        $this->assertSame(['198.51.100.7', '203.0.113.0/24', '2001:db8::/32'], $stored['register_ips']);
+        // The page reflects what was saved this request.
+        $this->assertStringContainsString("198.51.100.7\n203.0.113.0/24\n2001:db8::/32</textarea>", $html);
+    }
+
+    public function testRejectsInvalidRegisterIpsAndSavesNothing(): void
+    {
+        $_SESSION['phoenix_csrf'] = 'tok';
+        $_POST = [
+            'process' => 'settings',
+            'full_scrape' => '1',
+            'register_ips' => "198.51.100.7\nseedbox.example\n203.0.113.0/33",
+            'csrf' => 'tok',
+        ];
+
+        $html = \admin_settings_controller($this->settings(), $this->path);
+
+        $this->assertStringNotContainsString('Settings saved', $html);
+        $this->assertStringContainsString('seedbox.example', $html);
+        $this->assertStringContainsString('203.0.113.0/33', $html);
+        $stored = $this->readBack();
+        $this->assertArrayNotHasKey('register_ips', $stored);
+        $this->assertArrayNotHasKey('full_scrape', $stored);
+        // The form keeps the stored state, not the rejected submission.
+        $this->assertStringNotContainsString('seedbox.example</textarea>', $html);
+    }
+
+    public function testSaveWithoutRegisterIpsFieldKeepsTheStoredList(): void
+    {
+        file_put_contents($this->path, "<?php\n\$settings['register_ips'] = ['198.51.100.7'];\n");
+        $_SESSION['phoenix_csrf'] = 'tok';
+        $_POST = ['process' => 'settings', 'open_tracker' => '1', 'csrf' => 'tok'];
+
+        \admin_settings_controller($this->settings(), $this->path);
+
+        $this->assertSame(['198.51.100.7'], $this->readBack()['register_ips']);
     }
 
     public function testReadOnlyWhenDirNotWritable(): void

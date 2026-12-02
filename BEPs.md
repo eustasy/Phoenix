@@ -206,6 +206,9 @@ which Phoenix supports:
 
 - With `open_tracker` off, announces are rejected unless the `info_hash` is in
   the allowed list (`announce_controller()`, `src/controller/announce.php`).
+  The exception is `register_ips`: an announce from a listed connection
+  address registers the hash (`peer_can_register()`). Client-declared IPs
+  aren't checked.
 - Scrape filters requested hashes through `torrents_filter_allowed()` and
   errors out if none are allowed, so a closed tracker never confirms torrents
   the caller isn't entitled to (`public/scrape.php`).
