@@ -73,7 +73,7 @@ None.
 
 ### Optional (Composer)
 
-- **`sentry/sentry` ^4.31**, for error reporting to Sentry or a compatible
+- **`sentry/sentry` ^5.0**, for error reporting to Sentry or a compatible
   monitor, through `report_errors` and the `src/hooks/` hooks.
 
 ### Development (Composer)

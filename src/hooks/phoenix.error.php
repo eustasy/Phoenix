@@ -27,10 +27,10 @@ declare(strict_types=1);
 // initialises the SDK when sentry_dsn is set, and with no client the capture
 // calls below are no-ops. Nothing here needs its own DSN check.
 
-if (class_exists(\Sentry\SentrySdk::class) && \Sentry\SentrySdk::getCurrentHub()->getClient() !== null) {
+if (class_exists(\Sentry\SentrySdk::class) && ! \Sentry\SentrySdk::getClient() instanceof \Sentry\NoOpClient) {
     // Source and level as tags, so the announce hot path can be told apart from
     // an admin action at a glance, and a fatal from a handled failure.
-    \Sentry\configureScope(static function (\Sentry\State\Scope $scope) use ($context): void {
+    \Sentry\configureIsolationScope(static function (\Sentry\State\IsolationScope $scope) use ($context): void {
         if (isset($context['source']) && is_string($context['source'])) {
             $scope->setTag('phoenix.source', $context['source']);
         }

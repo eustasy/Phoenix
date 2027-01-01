@@ -209,6 +209,5 @@ Optional tuning, all in `config/phoenix.default.php`:
 | `sentry_environment` | `'production'` | Tags events; use it to separate staging from live. |
 | `sentry_traces_sample_rate` | `0.0` | Performance tracing. See the caveat below. |
 | `sentry_profiles_sample_rate` | `0.0` | Fraction of _traced_ requests profiled. Needs `ext-excimer`; inert without it. |
-| `sentry_enable_logs` | `false` | Forwards log records through Sentry's logging API. |
 
 **Tracing does nothing yet.** Phoenix starts no transactions or spans, and the bare PHP SDK does not instrument requests on its own — that is a framework-SDK feature. So `sentry_traces_sample_rate` has nothing to sample whatever you set it to, and profiling, being a fraction of tracing, has nothing either. Error reporting is unaffected and works on its own. Both settings exist so the wiring is ready if instrumentation is added; leave them at `0.0` until then, and if you do add it, pick a rate well under `1.0` — announce is the hot path and a modest swarm can drive thousands of requests an hour.

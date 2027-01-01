@@ -1,5 +1,9 @@
 # Phoenix Changelog
 
+## Unreleased
+
+- BREAKING: Error reporting needs Sentry SDK 5. If you use it, run `composer require sentry/sentry:^5.0` when upgrading. `sentry_enable_logs` is removed.
+
 ## v5.1 - 31/10/2026 - Boulevard
 
 Minor update introducing customizable branding for the public pages, and an admin panel that can be hosted under alternative paths and filenames.

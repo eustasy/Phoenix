@@ -19,7 +19,7 @@ declare(strict_types=1);
 // request — the standard PHP model (a fresh scope + breadcrumbs each request).
 // Under a persistent worker (Swoole/RoadRunner) guard the one-time SDK init and
 // only reset scope per request, e.g.:
-//   if (! \Sentry\SentrySdk::getCurrentHub()->getClient()) { \Sentry\init([...]); }
+//   if (\Sentry\SentrySdk::getClient() instanceof \Sentry\NoOpClient) { \Sentry\init([...]); }
 //
 // phoenix_hook_event() swallows anything this file throws, so a bad DSN degrades
 // to "no reporting", never a broken tracker.
@@ -36,7 +36,7 @@ if ($sentry_dsn !== '' && class_exists(\Sentry\SentrySdk::class)) {
     // Guarded for persistent workers: under php-fpm the bootstrap runs per
     // request and there is no client yet, but a Swoole/RoadRunner worker would
     // otherwise re-init the SDK on every request it serves.
-    if (\Sentry\SentrySdk::getCurrentHub()->getClient() === null) {
+    if (\Sentry\SentrySdk::getClient() instanceof \Sentry\NoOpClient) {
         $sentry_release = is_string($sentry_settings['phoenix_version'] ?? null)
             ? $sentry_settings['phoenix_version']
             : null;
@@ -49,7 +49,15 @@ if ($sentry_dsn !== '' && class_exists(\Sentry\SentrySdk::class)) {
             'release' => $sentry_release,
             'traces_sample_rate' => (float) ($sentry_settings['sentry_traces_sample_rate'] ?? 0.0),
             'profiles_sample_rate' => (float) ($sentry_settings['sentry_profiles_sample_rate'] ?? 0.0),
-            'enable_logs' => (bool) ($sentry_settings['sentry_enable_logs'] ?? false),
+            // Keep peer IPs, admin form posts and $settings (db_pass) out of reports.
+            'data_collection' => [
+                'user_info' => false,
+                'cookies' => ['mode' => 'off'],
+                'url_query_params' => ['terms' => ['ip']],
+                'http_headers' => ['terms' => ['forwarded', '-ip']],
+                'http_bodies' => [],
+                'stack_frame_variables' => false,
+            ],
         ]);
     }
 }
