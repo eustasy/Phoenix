@@ -163,8 +163,6 @@ $settings['sentry_traces_sample_rate'] = 0.0;
 /* fraction of TRACED requests profiled, 0.0-1.0. Needs ext-excimer; */
 /* without it this is inert. Relative to sentry_traces_sample_rate. */
 $settings['sentry_profiles_sample_rate'] = 0.0;
-/* forward log records to Sentry. */
-$settings['sentry_enable_logs'] = false;
 
 ////	Admin Options
 /* bcrypt hash of the admin password. Empty makes admin.php force a one-time */
